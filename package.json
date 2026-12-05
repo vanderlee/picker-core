@@ -1,0 +1,11 @@
+{
+  "name": "@vanderlee/picker-core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Shared layout and popup primitives for picker dialogs",
+  "main": "index.js",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test"
+  }
+}
