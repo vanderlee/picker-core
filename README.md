@@ -11,3 +11,13 @@ Dependency-free dialog primitives shared by the picker projects.
   Pass actual elements, a document, or a window for the anchor.
 
 Run `npm test` to check layout and positioning.
+
+Use `renderPartsTable(layout, parts, classPrefix)` for the standard picker
+table. The layout maps names to position tuples. Only parts present in the
+active parts map are rendered, with picker-prefixed container and padding
+classes.
+
+To refresh a picker bundle, check out the desired Picker Core revision and run
+`node scripts/sync.js colorpicker ../colorpicker` or
+`node scripts/sync.js fontpicker ../fontpicker` from this repository. The
+generator reads the committed source and records its SHA in the output.

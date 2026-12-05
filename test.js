@@ -24,3 +24,15 @@ test('flips a popup at the viewport edge and reports coordinates relative to its
         }
     });
 });
+
+test('renders only active parts with picker-specific classes and spans', () => {
+    const {renderPartsTable} = require('./index.js');
+    const html = renderPartsTable({
+        first: [0, 0, 1, 2],
+        second: [1, 1, 2, 1],
+        omitted: [0, 2, 1, 1]
+    }, {first: {}, second: {}}, 'ui-fontpicker');
+    assert.match(html, /class="ui-fontpicker-first-container" rowspan="2"/);
+    assert.match(html, /class="ui-fontpicker-second-container ui-fontpicker-padding-left ui-fontpicker-padding-top" colspan="2"/);
+    assert.doesNotMatch(html, /omitted/);
+});
