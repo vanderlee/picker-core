@@ -36,3 +36,26 @@ test('renders only active parts with picker-specific classes and spans', () => {
     assert.match(html, /class="ui-fontpicker-second-container ui-fontpicker-padding-left ui-fontpicker-padding-top" colspan="2"/);
     assert.doesNotMatch(html, /omitted/);
 });
+
+test('positions immediately and stops observing when the popup closes', () => {
+    const {observePopupPosition} = require('./index.js');
+    const window = new EventTarget();
+    const controller = new AbortController();
+    let positions = 0;
+    let observed;
+    let disconnected = false;
+    window.ResizeObserver = class {
+        observe(dialog) { observed = dialog; }
+        disconnect() { disconnected = true; }
+    };
+    const dialog = {ownerDocument: {defaultView: window}};
+    observePopupPosition(dialog, () => positions++, controller.signal);
+    assert.equal(observed, dialog);
+    assert.equal(positions, 1);
+    window.dispatchEvent(new Event('resize'));
+    assert.equal(positions, 2);
+    controller.abort();
+    assert.equal(disconnected, true);
+    window.dispatchEvent(new Event('resize'));
+    assert.equal(positions, 2);
+});

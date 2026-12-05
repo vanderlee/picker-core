@@ -1,6 +1,6 @@
 'use strict';
 
 const {layoutTable, renderPartsTable} = require('./layout.js');
-const {placePopup} = require('./popup.js');
+const {placePopup, observePopupPosition} = require('./popup.js');
 
-module.exports = {layoutTable, renderPartsTable, placePopup};
+module.exports = {layoutTable, renderPartsTable, placePopup, observePopupPosition};

@@ -21,3 +21,7 @@ To refresh a picker bundle, check out the desired Picker Core revision and run
 `node scripts/sync.js colorpicker ../colorpicker` or
 `node scripts/sync.js fontpicker ../fontpicker` from this repository. The
 generator reads the committed source and records its SHA in the output.
+
+`observePopupPosition(dialog, position, signal)` positions an open dialog
+immediately and refreshes it on size changes, viewport resizes, and scroll.
+Abort the signal when removing the dialog to clean up its observers and listeners.
