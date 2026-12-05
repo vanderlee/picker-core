@@ -6,7 +6,7 @@ const {resolve} = require('node:path');
 
 const targets = {
     colorpicker: {file: 'colorpicker.js', indent: '    ', modules: ['layout.js', 'popup.js']},
-    fontpicker: {file: 'fontpicker.js', indent: '    ', modules: ['popup.js']}
+    fontpicker: {file: 'fontpicker.js', indent: '    ', modules: ['popup.js', 'observe-position.js']}
 };
 const [picker, checkout] = process.argv.slice(2);
 if (!Object.hasOwn(targets, picker) || !checkout) {
