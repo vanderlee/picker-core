@@ -137,3 +137,34 @@ test('captured pointers ignore unrelated input and release on cancellation or te
     assert.deepEqual(calls, ['move', false]);
     assert.equal(captured, undefined);
 });
+
+test('grid parts receive their cells and run the shared lifecycle', () => {
+    const {PickerDialog} = require('./index.js');
+    const createElement = () => ({
+        style: {}, children: [],
+        append(element) { this.children.push(element); }
+    });
+    const owner = {};
+    const calls = [];
+    function Field(picker, cell) {
+        assert.equal(picker, owner);
+        assert.equal(cell.className, 'ui-example-field-container');
+        assert.equal(cell.style.gridColumn, '2 / span 2');
+        assert.equal(cell.style.gridRow, '3 / span 1');
+        this.init = () => calls.push('init');
+        this.update = () => calls.push('update');
+        this.repaint = active => calls.push(active);
+    }
+    const host = {ownerDocument: {defaultView: {AbortController}, createElement}};
+    const dialog = new PickerDialog(host, {parts: 'custom', layout: {field: [1, 2, 2, 1]}}, {
+        prefix: 'example',
+        parts: {owner, presets: {custom: ['header', 'field']}, registry: {field: Field}, grid: true,
+            before: names => calls.push(...names), after: () => calls.push('footer')},
+        hooks: {repaint: () => calls.push('mixed')}
+    });
+    dialog.panel = createElement();
+    dialog.mountParts();
+    dialog.repaintParts('active');
+    assert.equal(dialog.panel.children[0].className, 'ui-example-grid');
+    assert.deepEqual(calls, ['header', 'field', 'init', 'update', 'footer', 'active', 'mixed']);
+});

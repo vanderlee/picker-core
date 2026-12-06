@@ -317,13 +317,24 @@
     }
 
     // parts
-    function createPickerParts(selection, presets, registry, inline, picker) {
-        const names = typeof selection === 'string' ? (Object.hasOwn(presets, selection) ? presets[selection] : presets[inline ? 'inline' : 'popup']) : selection;
+    function resolvePickerParts(selection, presets = {}, inline) {
+        if (typeof selection !== 'string') return Object.values(selection || {});
+        return Object.values((Object.hasOwn(presets, selection) ? presets[selection] :
+            presets[inline ? 'inline' : 'popup']) || {});
+    }
+
+    function instantiatePickerParts(names, registry, picker, containerFor) {
         const parts = {};
-        for (const name of Object.values(names || {})) {
-            if (Object.hasOwn(registry, name)) parts[name] = new registry[name](picker);
+        for (const name of names) {
+            if (Object.hasOwn(registry, name)) {
+                parts[name] = containerFor ? new registry[name](picker, containerFor(name)) : new registry[name](picker);
+            }
         }
         return parts;
+    }
+
+    function createPickerParts(selection, presets, registry, inline, picker) {
+        return instantiatePickerParts(resolvePickerParts(selection, presets, inline), registry, picker);
     }
 
     function callPickerParts(parts, method, ...args) {
@@ -525,12 +536,15 @@
         }
 
         mountParts() {
-            const {owner, presets, registry, render} = this.partsPlugin;
-            const parts = createPickerParts(this.options.parts, presets, registry, this.inline, owner);
+            const {owner, presets, registry, render, grid, before, after} = this.partsPlugin;
+            const names = resolvePickerParts(this.options.parts, presets, this.inline);
+            before?.(names);
+            const containerFor = grid ? this.gridContainers() : null;
+            const parts = instantiatePickerParts(names, registry, owner, containerFor);
             owner.parts = parts;
             if (render) {
                 render(this.panel, parts);
-            } else {
+            } else if (!grid) {
                 const template = this.document.createElement('template');
                 template.innerHTML = renderPartsTable(this.options.layout, parts, 'ui-' + this.prefix);
                 const table = template.content.firstElementChild;
@@ -539,11 +553,34 @@
             }
             this.callParts('init');
             this.callParts('update');
+            after?.(names);
             if (this.options.disabled) this.setDisabled(true);
+        }
+
+        gridContainers() {
+            const prefix = 'ui-' + this.prefix;
+            const grid = this.create('div', prefix + '-grid');
+            this.panel.append(grid);
+            return name => {
+                const cell = this.create('div', prefix + '-' + name + '-container');
+                const position = this.options.layout?.[name];
+                if (position) {
+                    const [column, row, columns, rows] = position;
+                    cell.style.gridColumn = (column + 1) + ' / span ' + columns;
+                    cell.style.gridRow = (row + 1) + ' / span ' + rows;
+                }
+                grid.append(cell);
+                return cell;
+            };
         }
 
         callParts(method, ...args) {
             callPickerParts(this.partsPlugin?.owner.parts, method, ...args);
+        }
+
+        repaintParts(...args) {
+            this.callParts('repaint', ...args);
+            this.hooks.repaint?.(...args);
         }
 
         get title() {
@@ -580,9 +617,10 @@
             this.panel.prepend(header);
             if (!this.inline && this.options.draggable) {
                 this.dragEnabled = true;
-                if (drag) drag(this.panel, header, this.options);
-                else dragPickerPopup(this.panel, header, this.options.containment, this.resolve, this.session.signal,
-                    () => !this.options.disabled);
+                if (!drag || drag(this.panel, header, this.options) === false) {
+                    dragPickerPopup(this.panel, header, this.options.containment, this.resolve, this.session.signal,
+                        () => !this.options.disabled);
+                }
             }
             return header;
         }
@@ -632,10 +670,7 @@
                 }
                 if (!initial) {
                     this.hooks.emit('open', event);
-                    if (this.opened && !this.closing) {
-                        this.callParts('repaint');
-                        this.hooks.repaint?.();
-                    }
+                    if (this.opened && !this.closing) this.repaintParts();
                 }
             } catch (error) {
                 this.teardown();
@@ -840,7 +875,7 @@
 
         setDisabled(disabled) {
             this.options.disabled = disabled;
-            this.host.disabled = disabled;
+            if ('disabled' in this.host) this.host.disabled = disabled;
             if (this.button) {
                 this.button.disabled = disabled;
                 if (this.button === this.image) {
@@ -850,6 +885,10 @@
             }
             this.panel?.classList.toggle('ui-' + this.prefix + '-disabled', disabled);
             if (this.button) this.adapter?.refreshButtons?.(this.button);
+            const selector = this.partsPlugin?.disableControls;
+            if (selector && this.panel) {
+                for (const control of this.panel.querySelectorAll(selector)) control.disabled = disabled;
+            }
             this.callParts('disable', disabled);
         }
 
@@ -920,15 +959,21 @@
               $(dialog).stop(true, false);
             },
             remove(element) {
-              $(element).remove();
+              $(element).stop(true, false).remove();
             },
             buttons(container) {
               if ($.fn.button) {
                 $(container).find('button').addBack('button').button();
               }
+              if (!groupSelector) return;
               const group = $(container).find(groupSelector);
               if ($.fn.controlgroup && $.fn.checkboxradio) group.controlgroup();
               else if ($.fn.buttonset) group.buttonset();
+            },
+            draggable(dialog, handle, options) {
+              if (!$.fn.draggable) return false;
+              $(dialog).draggable({handle, containment: options.containment});
+              return true;
             },
             refreshButtons(container) {
               if ($.fn.button) $(container).find('button.ui-button').addBack('button.ui-button').button('refresh');

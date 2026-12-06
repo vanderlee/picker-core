@@ -59,3 +59,8 @@ commit actions. The footer accepts extra picker controls and custom labels
 and classes. `dispatchPickerEvent()` sends the picker’s existing DOM event
 name and payload. `capturePickerPointer()` scopes pointer moves and completion
 to one captured pointer and releases it when the session is aborted.
+
+Set `parts.grid` to use CSS Grid. Core passes each part constructor its
+allocated cell using the same zero-based position tuples as the table
+layout. Optional `before` and `after` hooks receive the resolved part names
+so a picker can place a header or footer around the grid.
