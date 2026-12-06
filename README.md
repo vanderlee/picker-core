@@ -17,10 +17,9 @@ table. The layout maps names to position tuples. Only parts present in the
 active parts map are rendered, with picker-prefixed container and padding
 classes.
 
-To refresh a picker bundle, check out the desired Picker Core revision and run
-`node scripts/sync.js colorpicker ../colorpicker` or
-`node scripts/sync.js fontpicker ../fontpicker` from this repository. The
-generator reads the committed source and records its SHA in the output.
+There is no build step. Node.js users can import or require
+`@vanderlee/picker-core`. For classic browsers, load `index.js` to expose
+`PickerCore`. Browser modules can import `index.mjs`.
 
 `observePopupPosition(dialog, position, signal)` positions an open dialog
 immediately and refreshes it on size changes, viewport resizes, and scroll.
@@ -31,8 +30,10 @@ Abort the signal when removing the dialog to clean up its observers and listener
 `PickerDialog` owns the host triggers, inline and popup panels, header and
 footer, modal overlay, positioning, effects, and listener lifetimes. Supply a
 host element, picker options, and a configuration with a CSS prefix, inline
-mode, optional UI adapter, element resolver, and hooks. The picker supplies
-`label`, `targets`, `prepare`, `render`, `repaint`, `finish`, and `emit`.
+mode, optional UI adapter, element resolver, and hooks. The picker supplies `label`, `targets`, `prepare`, `finish`, and `emit`.
+Pass a parts plugin with an owner, presets, and a registry to let the
+controller instantiate, mount, update, and disable the controls. The
+plugin can override the default table renderer.
 The finish hook applies the picker’s commit or rollback while its panel still
 exists. The controller dispatches the lifecycle in order and removes the
 panel after its close effect.
@@ -45,6 +46,4 @@ optional lifecycle methods on those controls.
 
 The optional jQuery UI adapter owns selector resolution, host key events,
 positioning and effects, button decoration, and removal. Widget registration
-and payload translation stay with the picker. The sync command also generates
-the shared ColorPicker dialog styles from `dialog.css`, using its existing
-CSS class prefix.
+and payload translation stay with the picker.
