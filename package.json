@@ -9,14 +9,16 @@
   },
   "files": [
     "index.js",
-    "index.mjs"
+    "index.mjs",
+    "style.css"
   ],
   "exports": {
     ".": {
       "import": "./index.mjs",
       "require": "./index.js"
     },
-    "./index.js": "./index.js"
+    "./index.js": "./index.js",
+    "./style.css": "./style.css"
   },
   "module": "index.mjs",
   "publishConfig": {

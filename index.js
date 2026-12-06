@@ -323,11 +323,12 @@
             presets[inline ? 'inline' : 'popup']) || {});
     }
 
-    function instantiatePickerParts(names, registry, picker, containerFor) {
+    function instantiatePickerParts(names, registry, picker, containerFor, context) {
         const parts = {};
         for (const name of names) {
             if (Object.hasOwn(registry, name)) {
-                parts[name] = containerFor ? new registry[name](picker, containerFor(name)) : new registry[name](picker);
+                parts[name] = context ? new registry[name](picker, containerFor?.(name), context) :
+                    new registry[name](picker);
             }
         }
         return parts;
@@ -512,6 +513,8 @@
             const {inline, prefix, options} = this;
             const frame = !inline || options.inlineFrame;
             this.panel = this.create('div', [
+                'picker-core-panel',
+                !inline && this.popup.scrollable ? 'picker-core-scrollable' : '',
                 'ui-' + prefix,
                 'ui-' + prefix + (inline ? '-inline' : '-dialog'),
                 frame ? 'ui-dialog ui-widget ui-widget-content ui-corner-all' : '',
@@ -523,6 +526,7 @@
             }
             else {
                 this.panel.style.display = 'none';
+                this.panel.style.position = this.popup.positionMode || 'absolute';
                 this.panel.setAttribute('role', 'dialog');
                 this.panel.setAttribute('aria-label', this.title);
                 if (options.modal) {
@@ -540,7 +544,8 @@
             const names = resolvePickerParts(this.options.parts, presets, this.inline);
             before?.(names);
             const containerFor = grid ? this.gridContainers() : null;
-            const parts = instantiatePickerParts(names, registry, owner, containerFor);
+            const context = {signal: this.session.signal};
+            const parts = instantiatePickerParts(names, registry, owner, containerFor, context);
             owner.parts = parts;
             if (render) {
                 render(this.panel, parts);
@@ -589,6 +594,7 @@
 
         header({closeLabel, nativeButton = false, drag} = {}) {
             const header = this.create('div', 'ui-dialog-titlebar ui-widget-header ui-corner-all ui-helper-clearfix');
+            if (nativeButton || !this.adapter) header.classList.add('picker-core-titlebar');
             const title = this.create('span', 'ui-dialog-title');
             if (nativeButton) title.textContent = this.title;
             else title.innerHTML = this.title;
@@ -617,6 +623,7 @@
             this.panel.prepend(header);
             if (!this.inline && this.options.draggable) {
                 this.dragEnabled = true;
+                header.classList.add('picker-core-drag-handle');
                 if (!drag || drag(this.panel, header, this.options) === false) {
                     dragPickerPopup(this.panel, header, this.options.containment, this.resolve, this.session.signal,
                         () => !this.options.disabled);
@@ -627,9 +634,10 @@
 
         footer(content, {className = 'ui-dialog-buttonpane ui-widget-content', flat = false, text = false} = {}) {
             const footer = this.create('div', className);
+            if (flat || !this.adapter) footer.classList.add('picker-core-actions');
             if (content) footer.append(content);
             if (!this.inline) {
-                const actions = flat ? footer : this.create('div', 'ui-dialog-buttonset');
+                const actions = flat ? footer : this.create('div', 'ui-dialog-buttonset picker-core-action-group');
                 for (const [name, cancel] of [['cancel', true], ['ok', false]]) {
                     if (cancel && !this.options.showCancelButton) continue;
                     const button = this.create('button', 'ui-' + this.prefix + '-' + name);
@@ -696,12 +704,17 @@
                 this.overlay = this.create('div', classes);
                 this.overlay.style.zIndex = zIndex - 1;
                 document.body.append(this.overlay);
-                const resize = () => {
-                    this.overlay.style.width = document.documentElement.scrollWidth + 'px';
-                    this.overlay.style.height = document.documentElement.scrollHeight + 'px';
-                };
-                resize();
-                window.addEventListener('resize', resize, {signal});
+                if (this.popup.positionMode === 'fixed') {
+                    Object.assign(this.overlay.style, {position: 'fixed', inset: '0', width: 'auto', height: 'auto'});
+                } else {
+                    Object.assign(this.overlay.style, {position: 'absolute', inset: '0 auto auto 0'});
+                    const resize = () => {
+                        this.overlay.style.width = document.documentElement.scrollWidth + 'px';
+                        this.overlay.style.height = document.documentElement.scrollHeight + 'px';
+                    };
+                    resize();
+                    window.addEventListener('resize', resize, {signal});
+                }
             }
 
             const position = () => this.positionPopup();

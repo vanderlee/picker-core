@@ -146,7 +146,9 @@ test('grid parts receive their cells and run the shared lifecycle', () => {
     });
     const owner = {};
     const calls = [];
-    function Field(picker, cell) {
+    const session = new AbortController();
+    function Field(picker, cell, {signal}) {
+        assert.equal(signal, session.signal);
         assert.equal(picker, owner);
         assert.equal(cell.className, 'ui-example-field-container');
         assert.equal(cell.style.gridColumn, '2 / span 2');
@@ -163,6 +165,7 @@ test('grid parts receive their cells and run the shared lifecycle', () => {
         hooks: {repaint: () => calls.push('mixed')}
     });
     dialog.panel = createElement();
+    dialog.session = session;
     dialog.mountParts();
     dialog.repaintParts('active');
     assert.equal(dialog.panel.children[0].className, 'ui-example-grid');

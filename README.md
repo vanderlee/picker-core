@@ -64,3 +64,14 @@ Set `parts.grid` to use CSS Grid. Core passes each part constructor its
 allocated cell using the same zero-based position tuples as the table
 layout. Optional `before` and `after` hooks receive the resolved part names
 so a picker can place a header or footer around the grid.
+
+Load the optional `@vanderlee/picker-core/style.css` before a picker’s theme
+for shared overflow, title bar, action row, and keyboard focus rules.
+Pickers can override these rules and set `--picker-core-focus-color`.
+Set `popup.positionMode` to `fixed` for viewport positioning and
+`popup.scrollable` for a scrollable panel.
+
+Core passes a third argument, `{signal}`, to registered part constructors.
+Use it for listeners or work scoped to the mounted panel. Core aborts the
+signal on close, refresh, or destroy. The second argument is the grid cell
+when the grid renderer is active.
