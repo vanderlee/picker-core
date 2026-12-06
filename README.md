@@ -47,3 +47,9 @@ optional lifecycle methods on those controls.
 The optional jQuery UI adapter owns selector resolution, host key events,
 positioning and effects, button decoration, and removal. Widget registration
 and payload translation stay with the picker.
+
+Call `bindTriggers()` to manage host and button activation, keyboard shortcuts,
+alternate-element triggers, and listener cleanup. A picker can supply a
+keyboard matcher, a preferred control to focus, and a handler for input
+changes. Set `popup.hostTrigger` to let the controller manage and restore the
+host’s dialog ARIA attributes. Rebinding replaces the old listeners.

@@ -309,6 +309,7 @@
 
     // dialog
     const popupStacks = new WeakMap();
+    let nextDialogId = 0;
 
     class PickerDialog {
         constructor(host, options, {prefix, inline, adapter, hooks, resolve, parts, popup = {}}) {
@@ -349,52 +350,126 @@
         }
 
         bindTriggers() {
-            const {host, options, lifetime: {signal}} = this;
-            const toggle = name => {
-                if (this.opened && this.uses('hideOn', name)) this.close();
-                else this.open();
+            if (this.lifetime.signal.aborted) return;
+            this.clearTriggers();
+            this.triggerListeners = new this.window.AbortController();
+            const {signal} = this.triggerListeners;
+            const {host, popup} = this;
+            const toggle = (name, event) => {
+                if (this.opened && this.uses('hideOn', name)) this.close(false, {event});
+                else this.open(false, event);
             };
-            if (this.uses('showOn', 'focus')) host.addEventListener('focus', () => this.open(), {signal});
-            if (this.uses('hideOn', 'focus')) host.addEventListener('focusout', event => {
-                if (!this.options.modal || !this.panel?.contains(event.relatedTarget)) this.close();
+            if (this.uses('showOn', 'focus')) host.addEventListener('focus', event => {
+                if (popup.toggleOnFocus) toggle('focus', event);
+                else this.open(false, event);
             }, {signal});
-            if (this.uses('showOn', 'click')) host.addEventListener('click', () => toggle('click'), {signal});
-            if (this.uses('showOn', 'button')) {
-                if (options.buttonImage) {
-                    this.image = this.create('img', options.buttonClass || '');
-                    this.image.src = options.buttonImage;
-                    this.image.alt = this.image.title = options.buttonText || this.hooks.label('button');
-                }
-                if (options.buttonImageOnly && this.image) {
-                    this.button = this.image;
-                    this.button.tabIndex = 0;
-                    this.button.setAttribute('role', 'button');
-                    this.button.addEventListener('keydown', event => {
-                        if (event.key === 'Enter' || event.key === ' ') {
-                            event.preventDefault();
-                            if (!options.disabled) toggle('button');
-                        }
+            if (this.uses('hideOn', 'focus')) host.addEventListener('focusout', event => {
+                const inside = this.panel?.contains(event.relatedTarget) || this.button?.contains(event.relatedTarget);
+                if (!(popup.keepFocusWithin || this.options.modal) || !inside) this.close(false, {event});
+            }, {signal});
+            if (this.uses('showOn', 'click')) host.addEventListener('click', event => toggle('click', event), {signal});
+            if (popup.hostTrigger) this.bindHostTrigger();
+            if (this.hooks.keyboardTrigger) host.addEventListener('keydown', event => {
+                if (event.defaultPrevented || event.isComposing || !this.hooks.keyboardTrigger(event)) return;
+                event.preventDefault();
+                this.open(false, event);
+                this.focusFromTrigger('keyboard', event);
+            }, {signal});
+            if (this.hooks.hostInput) host.addEventListener('input', this.hooks.hostInput, {signal});
+            if (this.uses('showOn', 'button')) this.bindTriggerButton(toggle, signal);
+            if (this.uses('showOn', 'alt')) {
+                if (popup.delegateTargets) {
+                    this.document.addEventListener('click', event => {
+                        if (this.hooks.targets().some(field => field.contains(event.target))) toggle('alt', event);
                     }, {signal});
                 } else {
-                    this.button = this.create('button', '');
-                    this.button.type = 'button';
-                    if (this.image) this.button.append(this.image);
-                    else this.button.innerHTML = options.buttonText || '';
-                    this.adapter?.buttons?.(this.button);
+                    for (const field of this.hooks.targets()) {
+                        field.addEventListener('click', event => toggle('alt', event), {signal});
+                    }
                 }
-                this.button.setAttribute('aria-haspopup', 'dialog');
-                this.button.setAttribute('aria-expanded', 'false');
-                host.after(this.button);
-                this.button.addEventListener('click', () => {
-                    if (!options.disabled) toggle('button');
+            }
+        }
+
+        bindHostTrigger() {
+            const names = ['aria-haspopup', 'aria-expanded', 'aria-controls'];
+            if (this.popup.readOnlyHost && 'readOnly' in this.host) names.push('readonly');
+            this.hostTriggerAttributes = new Map(names.map(name => [name, this.host.getAttribute(name)]));
+            this.host.setAttribute('aria-haspopup', 'dialog');
+            if (names.includes('readonly')) this.host.readOnly = true;
+            this.syncTrigger(this.opened);
+        }
+
+        bindTriggerButton(toggle, signal) {
+            const {host, options, popup} = this;
+            const label = options.buttonText || this.hooks.label('button');
+            const labeled = popup.labelButton;
+            if (options.buttonImage) {
+                this.image = this.create('img', labeled ? '' : options.buttonClass || '');
+                this.image.src = options.buttonImage;
+                this.image.alt = labeled ? '' : label;
+                if (!labeled) this.image.title = label;
+            }
+            const activate = event => {
+                if (options.disabled) return;
+                toggle('button', event);
+                if (event.detail === 0) this.focusFromTrigger('button', event);
+            };
+            if (options.buttonImageOnly && this.image && !labeled) {
+                this.button = this.image;
+                this.button.tabIndex = 0;
+                this.button.setAttribute('role', 'button');
+                this.button.addEventListener('keydown', event => {
+                    if (event.key === 'Enter' || event.key === ' ') {
+                        event.preventDefault();
+                        activate(event);
+                    }
                 }, {signal});
-                this.hooks.triggerCreated?.();
-            }
-            if (this.uses('showOn', 'alt')) {
-                for (const field of this.hooks.targets()) {
-                    field.addEventListener('click', () => toggle('alt'), {signal});
+            } else {
+                const classes = labeled ? [popup.buttonClass, options.buttonClass].filter(Boolean).join(' ') : '';
+                this.button = this.create('button', classes);
+                this.button.type = 'button';
+                if (this.image) this.button.append(this.image);
+                if (labeled) {
+                    this.button.setAttribute('aria-label', label);
+                    if (!options.buttonImageOnly || !this.image) this.button.append(label);
+                } else if (!this.image) {
+                    this.button.innerHTML = options.buttonText || '';
                 }
+                this.adapter?.buttons?.(this.button);
             }
+            this.button.setAttribute('aria-haspopup', 'dialog');
+            this.syncTrigger(this.opened);
+            host.after(this.button);
+            this.button.addEventListener('click', activate, {signal});
+            this.hooks.triggerCreated?.();
+        }
+
+        focusFromTrigger(source, event) {
+            const focus = this.hooks.triggerFocus?.(source, event);
+            if (focus && !focus.disabled) focus.focus();
+        }
+
+        syncTrigger(opened) {
+            const trigger = this.trigger;
+            trigger?.setAttribute('aria-expanded', String(opened));
+            if (!this.popup.hostTrigger) return;
+            if (opened && this.panel) {
+                this.panel.id ||= this.prefix + '-' + ++nextDialogId;
+                this.host.setAttribute('aria-controls', this.panel.id);
+            } else {
+                this.host.removeAttribute('aria-controls');
+            }
+        }
+
+        clearTriggers() {
+            this.triggerListeners?.abort();
+            if (this.button) this.remove(this.button);
+            this.button = this.image = null;
+            for (const [name, value] of this.hostTriggerAttributes ?? []) {
+                if (value === null) this.host.removeAttribute(name);
+                else this.host.setAttribute(name, value);
+            }
+            this.hostTriggerAttributes = null;
         }
 
         mount() {
@@ -503,12 +578,12 @@
         }
 
         get trigger() {
-            return this.popup.trigger?.() || this.button;
+            return this.popup.hostTrigger ? this.host : this.popup.trigger?.() || this.button;
         }
 
         open(initial = false, event) {
             if (this.opened || this.opening || this.restoringFocus || this.lifetime.signal.aborted ||
-                (!initial && this.options.disabled)) return;
+                (!initial && (this.options.disabled || this.hooks.canOpen?.() === false))) return;
             this.opening = true;
             this.previousFocus = this.document.activeElement;
             try {
@@ -519,7 +594,7 @@
                 if (!this.inline) this.openPopup();
                 if (this.lifetime.signal.aborted) return;
                 this.opened = true;
-                this.trigger?.setAttribute('aria-expanded', 'true');
+                this.syncTrigger(true);
                 if (!this.inline) {
                     const initialFocus = this.popup.focus?.(this.panel) || (this.options.modal ? this.panel : null);
                     initialFocus?.focus();
@@ -708,7 +783,7 @@
                 if (this.lifetime.signal.aborted || this.panel !== closingPanel) return;
                 this.teardown();
                 this.opened = this.closing = false;
-                this.trigger?.setAttribute('aria-expanded', 'false');
+                this.syncTrigger(false);
                 if (restore && [this.document.body, this.previousFocus].includes(this.document.activeElement)) {
                     this.restoringFocus = true;
                     try { (this.popup.restoreTarget?.() || this.previousFocus)?.focus(); }
@@ -727,6 +802,7 @@
             this.mount();
             if (!this.inline) {
                 this.openPopup();
+                this.syncTrigger(true);
                 if (this.options.modal) this.panel.focus();
             }
         }
@@ -771,8 +847,7 @@
             if (this.panel) this.adapter?.stop?.(this.panel);
             this.opened = this.closing = false;
             this.teardown();
-            if (this.button) this.remove(this.button);
-            this.button = this.image = null;
+            this.clearTriggers();
         }
     }
 

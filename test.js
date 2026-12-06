@@ -78,3 +78,33 @@ test('resolves named parts and invokes only supported lifecycle methods', () => 
     callPickerParts(parts, 'disable', true);
     assert.deepEqual(calls, [true]);
 });
+
+test('rebinding a host trigger releases old listeners and destroy restores its attributes', () => {
+    const {PickerDialog} = require('./index.js');
+    const host = new EventTarget();
+    const attributes = new Map([['aria-expanded', 'mixed'], ['aria-controls', 'original']]);
+    Object.assign(host, {
+        ownerDocument: {defaultView: {AbortController}},
+        getAttribute: name => attributes.get(name) ?? null,
+        setAttribute: (name, value) => attributes.set(name, value),
+        removeAttribute: name => attributes.delete(name)
+    });
+    const dialog = new PickerDialog(host, {showOn: 'click'}, {
+        prefix: 'test-picker', popup: {hostTrigger: true}, hooks: {}
+    });
+    let opens = 0;
+    dialog.open = () => { opens++; };
+    dialog.bindTriggers();
+    dialog.bindTriggers();
+    host.dispatchEvent(new Event('click'));
+    assert.equal(opens, 1);
+    assert.equal(host.getAttribute('aria-haspopup'), 'dialog');
+    assert.equal(host.getAttribute('aria-expanded'), 'false');
+
+    dialog.destroy();
+    host.dispatchEvent(new Event('click'));
+    assert.equal(opens, 1);
+    assert.equal(host.getAttribute('aria-haspopup'), null);
+    assert.equal(host.getAttribute('aria-expanded'), 'mixed');
+    assert.equal(host.getAttribute('aria-controls'), 'original');
+});
