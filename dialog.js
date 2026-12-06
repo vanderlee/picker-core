@@ -250,7 +250,7 @@ class PickerDialog {
                 event.preventDefault();
                 this.close(this.options.revert);
             } else if ((event.key === 'Enter' || event.keyCode === 13) && this.options.okOnEnter &&
-                !event.target.matches?.('button, a, textarea, select, [role=combobox]')) {
+                !event.target.closest?.('button, a, textarea, select, [role=combobox]')) {
                 event.preventDefault();
                 this.close();
             } else if (event.key === 'Tab' && this.overlay) {
@@ -381,7 +381,7 @@ class PickerDialog {
             }
         }
         this.panel?.classList.toggle('ui-' + this.prefix + '-disabled', disabled);
-        this.adapter?.refreshButtons?.(this.button ?? undefined);
+        if (this.button) this.adapter?.refreshButtons?.(this.button);
     }
 
     removeOverlay() {

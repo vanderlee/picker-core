@@ -58,7 +58,7 @@ function eventPoint(event) {
 class PickerDragSession {
     stop() {
         this.active?.abort();
-        this.active = null;
+        this.active = this.control = null;
     }
 
     bind(control, layer, width, height, {signal, enabled, update, finish}) {
@@ -78,6 +78,7 @@ class PickerDragSession {
 
             const session = new window.AbortController();
             this.active = session;
+            this.control = control;
             const options = {signal: session.signal, passive: false};
             let previous = point;
             const move = event => {
@@ -99,6 +100,10 @@ class PickerDragSession {
             control.focus();
             if (!session.signal.aborted) update(point);
         };
+        if (signal.aborted) return;
+        signal.addEventListener('abort', () => {
+            if (this.control === control) this.stop();
+        }, {once: true});
         control.addEventListener('mousedown', start, {signal});
         control.addEventListener('touchstart', start, {signal, passive: false});
     }

@@ -59,3 +59,22 @@ test('positions immediately and stops observing when the popup closes', () => {
     window.dispatchEvent(new Event('resize'));
     assert.equal(positions, 2);
 });
+
+test('resolves named parts and invokes only supported lifecycle methods', () => {
+    const {createPickerParts, callPickerParts} = require('./index.js');
+    const picker = {};
+    const calls = [];
+    function Part(owner) {
+        assert.equal(owner, picker);
+        this.disable = function (disabled) {
+            assert.equal(this, parts.control);
+            calls.push(disabled);
+        };
+    }
+    const parts = createPickerParts('missing', {popup: ['control', 'missing', 'constructor']},
+        {control: Part}, false, picker);
+    assert.deepEqual(Object.keys(parts), ['control']);
+    callPickerParts(parts, 'init');
+    callPickerParts(parts, 'disable', true);
+    assert.deepEqual(calls, [true]);
+});
