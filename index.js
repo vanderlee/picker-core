@@ -185,27 +185,55 @@
     }
 
     // interaction
+    function capturePickerPointer(control, event, {signal, move, finish}) {
+        if (signal.aborted) return;
+        const id = event.pointerId;
+        const controller = new control.ownerDocument.defaultView.AbortController();
+        const options = {signal: controller.signal};
+        const release = () => {
+            if (controller.signal.aborted) return;
+            controller.abort();
+            signal.removeEventListener('abort', release);
+            if (control.hasPointerCapture(id)) control.releasePointerCapture(id);
+        };
+        control.setPointerCapture(id);
+        signal.addEventListener('abort', release, {once: true});
+        control.addEventListener('pointermove', next => {
+            if (next.pointerId === id) move(next);
+        }, options);
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+            control.addEventListener(type, next => {
+                if (next.pointerId !== id) return;
+                release();
+                finish(type === 'pointerup', next);
+            }, options);
+        }
+        return release;
+    }
+
     function dragPickerPopup(panel, handle, containment, resolve, signal, enabled) {
         const {ownerDocument: document} = panel;
         const window = document.defaultView;
         let drag;
         const options = {signal};
         handle.addEventListener('pointerdown', event => {
-            if (!enabled() || event.button !== 0 || event.target.closest('button, input, a')) return;
+            if (drag || !enabled() || event.button !== 0 || event.target.closest('button, input, a')) return;
             const rect = panel.getBoundingClientRect();
             const style = window.getComputedStyle(panel);
             const left = rect.left + window.scrollX;
             const top = rect.top + window.scrollY;
             drag = {
-                left, top, x: event.pageX, y: event.pageY, pointer: event.pointerId,
+                left, top, x: event.pageX, y: event.pageY,
                 originLeft: left - (parseFloat(style.left) || 0),
                 originTop: top - (parseFloat(style.top) || 0)
             };
-            handle.setPointerCapture(event.pointerId);
+            capturePickerPointer(handle, event, {
+                signal, move, finish: () => { drag = null; }
+            });
             event.preventDefault();
         }, options);
-        handle.addEventListener('pointermove', event => {
-            if (!enabled() || !drag || drag.pointer !== event.pointerId) return;
+        function move(event) {
+            if (!enabled() || !drag) return;
             let left = drag.left + event.pageX - drag.x;
             let top = drag.top + event.pageY - drag.y;
             let limits = Array.isArray(containment) ? containment : null;
@@ -226,12 +254,7 @@
             }
             panel.style.left = left - drag.originLeft + 'px';
             panel.style.top = top - drag.originTop + 'px';
-        }, options);
-        handle.addEventListener('lostpointercapture', () => { drag = null; }, options);
-        signal.addEventListener('abort', () => {
-            if (drag && handle.hasPointerCapture(drag.pointer)) handle.releasePointerCapture(drag.pointer);
-            drag = null;
-        }, {once: true});
+        }
     }
 
     function eventPoint(event) {
@@ -527,50 +550,58 @@
             return this.options.title || this.hooks.label('title');
         }
 
-        header() {
+        header({closeLabel, nativeButton = false, drag} = {}) {
             const header = this.create('div', 'ui-dialog-titlebar ui-widget-header ui-corner-all ui-helper-clearfix');
             const title = this.create('span', 'ui-dialog-title');
-            title.innerHTML = this.title;
+            if (nativeButton) title.textContent = this.title;
+            else title.innerHTML = this.title;
             header.append(title);
             if (!this.inline && this.options.showCloseButton) {
-                const close = this.create('a', 'ui-dialog-titlebar-close ui-corner-all');
-                close.href = '#';
-                close.setAttribute('role', 'button');
-                close.setAttribute('aria-label', this.hooks.label('close') || 'Close');
-                close.append(this.create('span', 'ui-icon ui-icon-closethick', 'close'));
+                const close = this.create(nativeButton ? 'button' : 'a', 'ui-dialog-titlebar-close ui-corner-all');
+                if (nativeButton) {
+                    close.type = 'button';
+                    close.textContent = closeLabel || 'Close';
+                } else {
+                    close.href = '#';
+                    close.setAttribute('role', 'button');
+                    close.setAttribute('aria-label', this.hooks.label('close') || 'Close');
+                    close.append(this.create('span', 'ui-icon ui-icon-closethick', 'close'));
+                }
                 close.addEventListener('mouseenter', () => close.classList.add('ui-state-hover'));
                 close.addEventListener('mouseleave', () => close.classList.remove('ui-state-hover'));
                 close.addEventListener('focus', () => close.classList.add('ui-state-focus'));
                 close.addEventListener('blur', () => close.classList.remove('ui-state-focus'));
                 close.addEventListener('click', event => {
                     event.preventDefault();
-                    if (!this.options.disabled) this.close(this.options.revert);
+                    if (!this.options.disabled) this.close(this.options.revert, {event});
                 });
                 header.append(close);
             }
             this.panel.prepend(header);
             if (!this.inline && this.options.draggable) {
                 this.dragEnabled = true;
-                dragPickerPopup(this.panel, header, this.options.containment, this.resolve, this.session.signal,
+                if (drag) drag(this.panel, header, this.options);
+                else dragPickerPopup(this.panel, header, this.options.containment, this.resolve, this.session.signal,
                     () => !this.options.disabled);
             }
             return header;
         }
 
-        footer(content) {
-            const footer = this.create('div', 'ui-dialog-buttonpane ui-widget-content');
+        footer(content, {className = 'ui-dialog-buttonpane ui-widget-content', flat = false, text = false} = {}) {
+            const footer = this.create('div', className);
             if (content) footer.append(content);
             if (!this.inline) {
-                const actions = this.create('div', 'ui-dialog-buttonset');
+                const actions = flat ? footer : this.create('div', 'ui-dialog-buttonset');
                 for (const [name, cancel] of [['cancel', true], ['ok', false]]) {
                     if (cancel && !this.options.showCancelButton) continue;
                     const button = this.create('button', 'ui-' + this.prefix + '-' + name);
                     button.type = 'button';
-                    button.innerHTML = this.hooks.label(name);
-                    button.addEventListener('click', () => this.close(cancel));
+                    if (text) button.textContent = this.hooks.label(name);
+                    else button.innerHTML = this.hooks.label(name);
+                    button.addEventListener('click', event => this.close(cancel, {event}));
                     actions.append(button);
                 }
-                footer.append(actions);
+                if (!flat) footer.append(actions);
             }
             this.panel.append(footer);
             this.adapter?.buttons?.(footer);
@@ -851,11 +882,15 @@
         }
     }
 
+    function dispatchPickerEvent(host, type, detail, {cancelable = false} = {}) {
+        const event = new host.ownerDocument.defaultView.CustomEvent(type, {detail, bubbles: true, cancelable});
+        host.dispatchEvent(event);
+        return event;
+    }
+
     function emitPickerEvent(host, prefix, name, detail, callback, adapter) {
-        const event = new host.ownerDocument.defaultView.CustomEvent(prefix + ':' + name, {
-            detail, bubbles: true, cancelable: true
-        });
-        const accepted = host.dispatchEvent(event);
+        const event = dispatchPickerEvent(host, prefix + ':' + name, detail, {cancelable: true});
+        const accepted = !event.defaultPrevented;
         const handled = adapter?.trigger ? adapter.trigger(name, detail) : callback?.call(host, event, detail);
         return handled !== false && accepted;
     }
@@ -905,6 +940,6 @@
 
     return {
         layoutTable, renderPartsTable, placePopup, observePopupPosition,
-        PickerDialog, emitPickerEvent, PickerDragSession, createPickerParts, callPickerParts, createJQueryPickerAdapter
+        PickerDialog, dispatchPickerEvent, emitPickerEvent, PickerDragSession, capturePickerPointer, createPickerParts, callPickerParts, createJQueryPickerAdapter
     };
 }));

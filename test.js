@@ -108,3 +108,32 @@ test('rebinding a host trigger releases old listeners and destroy restores its a
     assert.equal(host.getAttribute('aria-expanded'), 'mixed');
     assert.equal(host.getAttribute('aria-controls'), 'original');
 });
+
+test('captured pointers ignore unrelated input and release on cancellation or teardown', () => {
+    const {capturePickerPointer} = require('./index.js');
+    const control = new EventTarget();
+    let captured;
+    Object.assign(control, {
+        ownerDocument: {defaultView: {AbortController}},
+        setPointerCapture(id) { captured = id; },
+        hasPointerCapture(id) { return captured === id; },
+        releasePointerCapture() { captured = undefined; }
+    });
+    const dispatch = (type, pointerId) => control.dispatchEvent(Object.assign(new Event(type), {pointerId}));
+    const calls = [];
+    const scope = new AbortController();
+    const hooks = {signal: scope.signal, move: () => calls.push('move'), finish: done => calls.push(done)};
+    capturePickerPointer(control, {pointerId: 4}, hooks);
+    dispatch('pointermove', 3);
+    dispatch('pointermove', 4);
+    dispatch('pointercancel', 4);
+    dispatch('lostpointercapture', 4);
+    assert.deepEqual(calls, ['move', false]);
+    assert.equal(captured, undefined);
+
+    capturePickerPointer(control, {pointerId: 5}, hooks);
+    scope.abort();
+    dispatch('pointermove', 5);
+    assert.deepEqual(calls, ['move', false]);
+    assert.equal(captured, undefined);
+});
