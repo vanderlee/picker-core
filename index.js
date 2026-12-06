@@ -311,7 +311,7 @@
     const popupStacks = new WeakMap();
 
     class PickerDialog {
-        constructor(host, options, {prefix, inline, adapter, hooks, resolve, parts}) {
+        constructor(host, options, {prefix, inline, adapter, hooks, resolve, parts, popup = {}}) {
             this.host = host;
             this.document = host.ownerDocument;
             this.window = this.document.defaultView;
@@ -320,7 +320,8 @@
             this.inline = inline;
             this.adapter = adapter;
             this.hooks = hooks;
-        this.partsPlugin = parts;
+            this.partsPlugin = parts;
+            this.popup = popup;
             this.resolve = resolve;
             this.initiallyDisabled = host.disabled;
             this.lifetime = new this.window.AbortController();
@@ -407,7 +408,10 @@
                 frame ? 'ui-dialog ui-widget ui-widget-content ui-corner-all' : '',
                 prefix + (this.adapter ? '-themed' : '-native')
             ].filter(Boolean).join(' '));
-            if (inline) this.host.replaceChildren(this.panel);
+            if (inline) {
+                if (this.popup.appendInline) this.host.append(this.panel);
+                else this.host.replaceChildren(this.panel);
+            }
             else {
                 this.panel.style.display = 'none';
                 this.panel.setAttribute('role', 'dialog');
@@ -498,7 +502,11 @@
             return footer;
         }
 
-        open(initial = false) {
+        get trigger() {
+            return this.popup.trigger?.() || this.button;
+        }
+
+        open(initial = false, event) {
             if (this.opened || this.opening || this.restoringFocus || this.lifetime.signal.aborted ||
                 (!initial && this.options.disabled)) return;
             this.opening = true;
@@ -511,10 +519,13 @@
                 if (!this.inline) this.openPopup();
                 if (this.lifetime.signal.aborted) return;
                 this.opened = true;
-                this.button?.setAttribute('aria-expanded', 'true');
-                if (!this.inline && this.options.modal) this.panel.focus();
+                this.trigger?.setAttribute('aria-expanded', 'true');
+                if (!this.inline) {
+                    const initialFocus = this.popup.focus?.(this.panel) || (this.options.modal ? this.panel : null);
+                    initialFocus?.focus();
+                }
                 if (!initial) {
-                    this.hooks.emit('open');
+                    this.hooks.emit('open', event);
                     if (this.opened && !this.closing) {
                         this.callParts('repaint');
                         this.hooks.repaint?.();
@@ -562,27 +573,30 @@
 
             const outside = event => {
                 if (!this.opened || this.closing || this.overlay) return;
-                if (event.target === host) return;
+                if (host.contains(event.target)) return;
                 if (event.composedPath().includes(panel)) {
-                    if (document.activeElement === host && !this.uses('hideOn', 'focus')) host.blur();
+                    if (this.popup.blurInside !== false && document.activeElement === host && !this.uses('hideOn', 'focus')) host.blur();
                     return;
                 }
                 if (stack.at(-1) !== this || !this.options.closeOnOutside) return;
-                if (this.button?.contains(event.target) ||
-                    (this.uses('showOn', 'alt') && this.hooks.targets().some(field => field.contains(event.target)))) return;
-                this.close(this.options.revert, {outside: true});
+                if (this.trigger?.contains(event.target) ||
+                    ((this.popup.keepTargets || this.uses('showOn', 'alt')) &&
+                     this.hooks.targets?.().some(field => field.contains(event.target)))) return;
+                this.close(this.options.revert, {outside: true, event});
             };
-            document.addEventListener('touchstart', outside, {signal});
-            document.addEventListener('click', outside, {signal});
+            for (const type of this.popup.outsideEvents || ['touchstart', 'click']) {
+                document.addEventListener(type, outside, {signal});
+            }
             document.addEventListener('keydown', event => {
                 if (!this.opened || this.closing || stack.at(-1) !== this || event.defaultPrevented || event.isComposing) return;
                 if ((event.key === 'Escape' || event.keyCode === 27) && this.options.closeOnEscape) {
                     event.preventDefault();
-                    this.close(this.options.revert);
+                    this.close(this.popup.cancelOnEscape?.() ?? this.options.revert, {event});
                 } else if ((event.key === 'Enter' || event.keyCode === 13) && this.options.okOnEnter &&
-                    !event.target.closest?.('button, a, textarea, select, [role=combobox]')) {
+                    (!this.popup.scopedEnter || panel.contains(event.target) || event.target === host) &&
+                    !event.target.closest?.('button, a, textarea, summary, select, [role=combobox]')) {
                     event.preventDefault();
-                    this.close();
+                    this.close(false, {event});
                 } else if (event.key === 'Tab' && this.overlay) {
                     this.trapFocus(event);
                 }
@@ -590,7 +604,9 @@
             if (!this.hostKeysBound) {
                 this.hostKeysBound = true;
                 this.listenToHostKey('keydown', event => {
-                    if (!this.overlay && (event.key === 'Tab' || event.keyCode === 9)) this.close();
+                    if (this.popup.closeOnHostTab !== false && !this.overlay && (event.key === 'Tab' || event.keyCode === 9)) {
+                        this.close(false, {event});
+                    }
                 });
                 if (this.hooks.hostKeyUp) this.listenToHostKey('keyup', this.hooks.hostKeyUp);
             }
@@ -616,16 +632,18 @@
         }
 
         positionPopup() {
-            const {host, panel, document} = this;
+            const {host, panel} = this;
             let placeholder;
-            let anchor = host;
-            if (!host.getClientRects().length && host.parentNode) {
+            let anchor = this.popup.anchor?.() || host;
+            if (anchor === host && !host.getClientRects().length && host.parentNode) {
                 placeholder = this.create('div', '');
                 host.before(placeholder);
                 anchor = placeholder;
             }
-            const position = this.options.position ? {...this.options.position} :
-                {my: 'left top', at: 'left bottom', collision: 'flip'};
+            const position = this.popup.positionDefaults ?
+                {...this.popup.positionDefaults, ...this.options.position} :
+                this.options.position ? {...this.options.position} :
+                    {my: 'left top', at: 'left bottom', collision: 'flip'};
             if (!position.of || position.of === 'element') position.of = anchor;
             try {
                 if (!this.adapter?.position?.(panel, position)) {
@@ -669,35 +687,48 @@
             this.animation.onfinish = finish;
         }
 
-        close(cancel = false, {outside = false} = {}) {
+        close(cancel = false, {outside = false, event, restoreFocus} = {}) {
             if (!this.opened || this.closing || this.lifetime.signal.aborted) return;
             this.closing = true;
             try {
-                this.hooks.finish(cancel, outside);
+                this.hooks.finish(cancel, outside, event);
                 if (this.lifetime.signal.aborted) return;
-                this.hooks.emit(cancel ? 'cancel' : 'ok');
+                this.hooks.emit(cancel ? 'cancel' : 'ok', event);
                 if (this.lifetime.signal.aborted) return;
                 this.hooks.afterFinish?.();
             } catch (error) {
                 this.closing = false;
                 throw error;
             }
-            const restore = !outside && this.panel.contains(this.document.activeElement);
+            const restore = restoreFocus ?? (!outside && this.panel.contains(this.document.activeElement));
             const closingPanel = this.panel;
             this.session.abort();
             this.removeOverlay();
-            this.effect(false, () => {
+            const done = () => {
                 if (this.lifetime.signal.aborted || this.panel !== closingPanel) return;
                 this.teardown();
                 this.opened = this.closing = false;
-                this.button?.setAttribute('aria-expanded', 'false');
+                this.trigger?.setAttribute('aria-expanded', 'false');
                 if (restore && [this.document.body, this.previousFocus].includes(this.document.activeElement)) {
                     this.restoringFocus = true;
-                    try { this.previousFocus?.focus(); }
+                    try { (this.popup.restoreTarget?.() || this.previousFocus)?.focus(); }
                     finally { this.restoringFocus = false; }
                 }
-                this.hooks.emit('close');
-            });
+                this.hooks.emit('close', event);
+            };
+            if (this.popup.animateClose === false) done();
+            else this.effect(false, done);
+        }
+
+        refresh() {
+            if (!this.opened || this.closing) return;
+            this.animation?.cancel();
+            this.teardown();
+            this.mount();
+            if (!this.inline) {
+                this.openPopup();
+                if (this.options.modal) this.panel.focus();
+            }
         }
 
         setDisabled(disabled) {
