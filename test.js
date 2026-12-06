@@ -171,3 +171,33 @@ test('grid parts receive their cells and run the shared lifecycle', () => {
     assert.equal(dialog.panel.children[0].className, 'ui-example-grid');
     assert.deepEqual(calls, ['header', 'field', 'init', 'update', 'footer', 'active', 'mixed']);
 });
+
+test('alternate output resolves current targets and preserves each update phase', () => {
+    const {createAlternateOutput} = require('./index.js');
+    const first = {nodeType: 1};
+    const second = {nodeType: 1};
+    const options = {altField: ':visible', altOnChange: false};
+    const writes = [];
+    let visible = first;
+    const output = createAlternateOutput({}, options, {
+        select(selector) {
+            assert.equal(selector, ':visible');
+            return [visible];
+        },
+        write: targets => writes.push(targets)
+    });
+    output.preview();
+    assert.deepEqual(writes, []);
+    visible = second;
+    output.flushDeferred();
+    assert.deepEqual(writes, [[second]]);
+    options.altField = first;
+    options.altOnChange = true;
+    output.preview();
+    output.flushDeferred();
+    output.commit();
+    assert.deepEqual(writes, [[second], [first], [first]]);
+    options.altField = null;
+    output.commit();
+    assert.equal(writes.length, 3);
+});

@@ -342,6 +342,34 @@
         for (const part of Object.values(parts || {})) part[method]?.(...args);
     }
 
+    function resolvePickerTargets(document, value, select) {
+        if (!value) return [];
+        const targets = typeof value === 'string' ?
+            select?.(value) ?? document.querySelectorAll(value) : value;
+        if (!targets) return [];
+        if (targets.nodeType || targets === document.defaultView) return [targets];
+        return Array.from(targets);
+    }
+
+    function createAlternateOutput(document, options, {select, write}) {
+        const targets = () => resolvePickerTargets(document, options.altField, select);
+        const commit = () => {
+            const current = targets();
+            if (current.length) write(current);
+        };
+
+        return {
+            targets,
+            commit,
+            preview() {
+                if (options.altOnChange) commit();
+            },
+            flushDeferred() {
+                if (!options.altOnChange) commit();
+            }
+        };
+    }
+
     // dialog
     const popupStacks = new WeakMap();
     let nextDialogId = 0;
@@ -997,7 +1025,7 @@
     }
 
     return {
-        layoutTable, renderPartsTable, placePopup, observePopupPosition,
+        layoutTable, renderPartsTable, placePopup, observePopupPosition, resolvePickerTargets, createAlternateOutput,
         PickerDialog, dispatchPickerEvent, emitPickerEvent, PickerDragSession, capturePickerPointer, createPickerParts, callPickerParts, createJQueryPickerAdapter
     };
 }));

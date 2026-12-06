@@ -75,3 +75,9 @@ Core passes a third argument, `{signal}`, to registered part constructors.
 Use it for listeners or work scoped to the mounted panel. Core aborts the
 signal on close, refresh, or destroy. The second argument is the grid cell
 when the grid renderer is active.
+
+`createAlternateOutput(document, options, {select, write})` resolves the
+current `altField` and passes its targets to the picker’s writer. Use
+`preview()` for live updates, `flushDeferred()` on close when live updates
+are disabled, or `commit()` when the picker always writes the final value.
+The optional selector adapter handles framework-specific selectors.
