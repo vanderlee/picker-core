@@ -5,7 +5,7 @@ const {readFileSync, writeFileSync} = require('node:fs');
 const {resolve} = require('node:path');
 
 const targets = {
-    colorpicker: {file: 'colorpicker.js', indent: '    ', modules: ['layout.js', 'popup.js']},
+    colorpicker: {file: 'colorpicker.js', indent: '    ', modules: ['layout.js', 'popup.js', 'observe-position.js', 'interaction.js', 'parts.js', 'dialog.js']},
     fontpicker: {file: 'fontpicker.js', indent: '    ', modules: ['popup.js', 'observe-position.js']}
 };
 const [picker, checkout] = process.argv.slice(2);
@@ -21,7 +21,7 @@ const source = modules.map(name => {
     const code = git('show', revision + ':' + name);
     const match = /^([^\n]+\n)'use strict';\n\n([\s\S]+)\n\nmodule\.exports = \{[^\n]+\};\n$/.exec(code);
     if (!match) throw new Error('Unexpected Picker Core module format: ' + name);
-    return match[1] + match[2];
+    return match[1] + match[2].replace(/^(?:const \{[^\n]+\} = require\('\.\/[^']+'\);\n)+\n/m, '');
 }).join('\n\n');
 
 const output = resolve(checkout, file);
