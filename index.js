@@ -8,7 +8,9 @@ const {PickerDialog, emitPickerEvent} = require('./dialog.js');
 const {PickerDragSession} = require('./interaction.js');
 const {createPickerParts, callPickerParts} = require('./parts.js');
 
+const {createJQueryPickerAdapter} = require('./jquery-adapter.js');
+
 module.exports = {
     layoutTable, renderPartsTable, placePopup, observePopupPosition,
-    PickerDialog, emitPickerEvent, PickerDragSession, createPickerParts, callPickerParts
+    PickerDialog, emitPickerEvent, PickerDragSession, createPickerParts, callPickerParts, createJQueryPickerAdapter
 };

@@ -5,7 +5,7 @@ const {readFileSync, writeFileSync} = require('node:fs');
 const {resolve} = require('node:path');
 
 const targets = {
-    colorpicker: {file: 'colorpicker.js', indent: '    ', modules: ['layout.js', 'popup.js', 'observe-position.js', 'interaction.js', 'parts.js', 'dialog.js']},
+    colorpicker: {file: 'colorpicker.js', indent: '    ', modules: ['layout.js', 'popup.js', 'observe-position.js', 'interaction.js', 'parts.js', 'dialog.js', 'jquery-adapter.js']},
     fontpicker: {file: 'fontpicker.js', indent: '    ', modules: ['popup.js', 'observe-position.js']}
 };
 const [picker, checkout] = process.argv.slice(2);
@@ -36,3 +36,16 @@ if (startIndex < 0 || endIndex <= startIndex) throw new Error('Missing Picker Co
 const code = source.split('\n').map(line => line && indent + line);
 const bundle = [start, indent + '// Source: vanderlee/picker-core @ ' + revision, ...code, ''].join(newline);
 writeFileSync(output, current.slice(0, startIndex) + bundle + current.slice(endIndex));
+
+if (picker === 'colorpicker') {
+    const cssPath = resolve(checkout, 'jquery.colorpicker.css');
+    const css = readFileSync(cssPath, 'utf8');
+    const cssStart = '/* BEGIN GENERATED PICKER DIALOG STYLES */';
+    const cssEnd = '/* END GENERATED PICKER DIALOG STYLES */';
+    const from = css.indexOf(cssStart);
+    const to = css.indexOf(cssEnd);
+    if (from < 0 || to <= from) throw new Error('Missing Picker Core stylesheet markers');
+    const styles = git('show', revision + ':dialog.css').replaceAll('{{prefix}}', picker);
+    writeFileSync(cssPath, css.slice(0, from) + cssStart + '\n' +
+        '/* Source: vanderlee/picker-core @ ' + revision + ' */\n' + styles + css.slice(to));
+}

@@ -42,3 +42,9 @@ controls. Keep one session per picker to prevent competing drags. Stop it
 when disabling or closing the picker. `createPickerParts` resolves a parts
 preset and instantiates its registered controls. `callPickerParts` invokes
 optional lifecycle methods on those controls.
+
+The optional jQuery UI adapter owns selector resolution, host key events,
+positioning and effects, button decoration, and removal. Widget registration
+and payload translation stay with the picker. The sync command also generates
+the shared ColorPicker dialog styles from `dialog.css`, using its existing
+CSS class prefix.
