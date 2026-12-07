@@ -1,6 +1,6 @@
 {
   "name": "@vanderlee/picker-core",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Shared dialog controller and interaction primitives for picker widgets",
   "main": "index.js",
   "license": "MIT",
