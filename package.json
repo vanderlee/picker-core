@@ -10,7 +10,8 @@
   "files": [
     "index.js",
     "index.mjs",
-    "style.css"
+    "style.css",
+    "scripts/build.cjs"
   ],
   "exports": {
     ".": {
@@ -23,5 +24,8 @@
   "module": "index.mjs",
   "publishConfig": {
     "access": "public"
+  },
+  "bin": {
+    "picker-core-build": "scripts/build.cjs"
   }
 }

@@ -81,3 +81,16 @@ current `altField` and passes its targets to the picker’s writer. Use
 `preview()` for live updates, `flushDeferred()` on close when live updates
 are disabled, or `commit()` when the picker always writes the final value.
 The optional selector adapter handles framework-specific selectors.
+
+### Building a picker
+
+ColorPicker, FontPicker, and GradientPicker use the same `picker-core-build`
+command. Each picker pins this package and esbuild as development dependencies
+and declares its source and distribution paths in `package.json` under
+`pickerBuild`. Run `npm run build` in the picker checkout, then commit the
+generated script and stylesheet. `npm run build:check` checks for stale output.
+
+The generated assets contain Picker Core and its structural CSS. Consumers
+can install and load a picker without access to the private repository.
+Bundles built against the same Core commit share one controller runtime
+when loaded in the same JavaScript realm.

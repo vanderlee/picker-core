@@ -1,7 +1,12 @@
 /*! Picker Core | Copyright (c) Martijn van der Lee | MIT */
 (function (root, factory) {
     if (typeof module === 'object' && module.exports) {
-        module.exports = factory();
+        if (typeof __PICKER_CORE_BUILD_ID__ === 'string') {
+            const entry = Symbol.for('vanderlee-picker-core:' + __PICKER_CORE_BUILD_ID__);
+            module.exports = root[entry] ??= factory();
+        } else {
+            module.exports = factory();
+        }
     } else {
         const entry = Symbol.for('vanderlee-picker-core');
         root[entry] ??= factory();
