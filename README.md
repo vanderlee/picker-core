@@ -85,12 +85,12 @@ The optional selector adapter handles framework-specific selectors.
 ### Building a picker
 
 ColorPicker, FontPicker, and GradientPicker use the same `picker-core-build`
-command. Each picker pins this package and esbuild as development dependencies
+command. Each picker pins a Picker Core Git tag and an esbuild version as development dependencies
 and declares its source and distribution paths in `package.json` under
 `pickerBuild`. Run `npm run build` in the picker checkout, then commit the
 generated script and stylesheet. `npm run build:check` checks for stale output.
 
 The generated assets contain Picker Core and its structural CSS. Consumers
-can install and load a picker without access to the private repository.
-Bundles built against the same Core commit share one controller runtime
+can install and load a picker without installing Picker Core. The lockfiles resolve the Git tag to a commit.
+Bundles built from the same Core runtime source share one controller runtime
 when loaded in the same JavaScript realm.
